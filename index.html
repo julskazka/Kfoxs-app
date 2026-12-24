@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<title>Kfoxs · Вход</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;background:radial-gradient(ellipse at 70% 8%,#31213d,transparent 58%),#0e0e19;color:#ccc2d1;font:17px/1.6 "Segoe UI",system-ui,sans-serif;color-scheme:dark;padding:18px}
+main{width:min(100%,440px);padding:clamp(20px,5vw,36px);background:#191826;border:1px solid #42384f;border-radius:26px;box-shadow:0 18px 90px #07051085}
+header{display:flex;align-items:center;gap:14px;color:#dba9c8;letter-spacing:4px;font-size:15px}
+h1{font-size:30px;font-weight:550;line-height:1.2;color:#e3cedb;margin:25px 0 8px}p{margin:8px 0;font-size:16px}label{display:block;margin:20px 0 8px}input,button{width:100%;font:inherit;padding:12px 14px;border:1px solid #524562;border-radius:13px;background:#11111e;color:#ddd4e2}input:focus{outline:2px solid #96cebf}button{margin-top:22px;cursor:pointer;background:#9bd5c7;color:#15262c;font-weight:600}button:disabled{opacity:.65}#change{background:transparent;color:#e5bed4;border:none;font-size:15px;padding:4px;margin-top:12px}#msg{color:#f4cbaa}small{display:block;font-size:14px;color:#aba2b9;margin-top:16px} [hidden]{display:none}
+</style></head>
+<body><main><header><svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 5L19 15H29L44 5 40 25 24 43 8 25Z M4 5L16 25 24 43 32 25 44 5M8 25L16 25 24 35 32 25 40 25"/><path stroke="#97d7c8" d="M24 2v10M19 7h10"/></svg>KFOXS</header>
+<h1>Мой дневник</h1><p id="hint">При первом входе на этом устройстве введи ключ GitHub и придумай пароль для дневника.</p>
+<form id="gate" autocomplete="off">
+<label id="first">Ключ GitHub<input id="token" autocomplete="off" type="password" placeholder="github_pat_…" required></label>
+<label>Пароль дневника<input id="password" type="password" minlength="6" required placeholder="От 6 символов" autocomplete="off"></label>
+<button id="go">Открыть дневник</button><button type="button" id="change" hidden>Ввести ключ заново</button>
+<p id="msg" role="status"></p></form>
+<small>Только для личного устройства. Ключ хранится в браузере в зашифрованном виде. Записи синхронизируются с закрытым GitHub. Перед выходом дождись подтверждения.</small>
+<noscript>Для входа нужен JavaScript.</noscript></main>
+<script>
+(()=>{
+'use strict'
+const $=id=>document.getElementById(id),vault='skazka-kehoe-2027-v1.Kfoxs.access',api='https://api.github.com/repos/julskazka/Kfoxs'
+const form=$('gate'),button=$('go'),msg=$('msg'),input=$('token'),password=$('password')
+let saved
+try{saved=localStorage.getItem(vault)}catch{}
+function setup(use){
+ $('first').hidden=input.disabled=use
+ $('change').hidden=!use
+ $('hint').textContent=use?'Введи пароль, чтобы продолжить.':'Введи ключ GitHub для Kfoxs и придумай пароль для этого браузера.'
+ msg.textContent=''
+}
+setup(!!saved)
+$('change').onclick=()=>setup(false)
+async function unlock(p){
+ try{
+ const [salt,iv,cipher]=JSON.parse(saved).map(x=>Uint8Array.from(atob(x),c=>c.charCodeAt(0)))
+ const raw=await crypto.subtle.importKey('raw',new TextEncoder().encode(p),'PBKDF2',false,['deriveKey'])
+ const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},raw,{name:'AES-GCM',length:256},false,['decrypt'])
+ return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv},key,cipher))
+ }catch{throw Error('Проверь пароль или введи ключ заново.')}
+}
+async function request(path,key){
+ const res=await fetch(api+path,{headers:{Authorization:'Bearer '+key,Accept:path?'application/vnd.github.raw+json':'application/vnd.github+json'},credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(25000)})
+ if(!res.ok)throw Error(({401:'Проверь ключ или срок его действия.',403:'Нет доступа к содержимому Kfoxs.',404:'Проверь доступ ключа к Kfoxs.'})[res.status]||'GitHub временно недоступен.')
+ return res
+}
+form.onsubmit=async e=>{
+ e.preventDefault()
+ if(button.disabled)return
+ button.disabled=true
+ msg.textContent='Проверяю доступ…'
+ try{
+ const pass=password.value,key=input.disabled?await unlock(pass):input.value.trim()
+ if(!key.startsWith('github_pat_'))throw Error('Нужен ключ GitHub для закрытого репозитория Kfoxs.')
+ const meta=await (await request('',key)).json()
+ if(meta.id!==1509769803||meta.private!==true)throw Error('Закрытый репозиторий не найден.')
+ msg.textContent='Открываю дневник…'
+ const bytes=await (await request('/contents/index.html?ref=main',key)).arrayBuffer()
+ const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')
+ if(hash!=='353596487cc3412d422577ef25bd2883f6d979da6473ee509c0ccbcb9b086af6')throw Error('Версия дневника изменилась. Обнови страницу входа.')
+ let page=new TextDecoder().decode(bytes).replace(/src="(assets\/[a-z0-9.-]+)"/gi,'data-private="$1"')
+ input.value=password.value=''
+ document.open();document.write(page);document.close()
+ const connect=$('connect')
+ if(!connect||connect.disabled){location.reload();return}
+ $('access').value=key;$('pass').value=pass
+ const lock=document.createElement('button')
+ lock.textContent='Закрыть дневник';lock.onclick=()=>location.reload()
+ $('reader').append(lock)
+ const observer=new IntersectionObserver(entries=>{
+ for(const {target:img,isIntersecting} of entries)if(isIntersecting){
+ observer.unobserve(img)
+ request('/contents/'+img.dataset.private+'?ref=main',key).then(r=>r.arrayBuffer()).then(buf=>{
+ img.src=URL.createObjectURL(new Blob([buf],{type:img.dataset.private.endsWith('.png')?'image/png':'image/webp'}))
+ }).catch(()=>{img.alt='Изображение не загрузилось. Открой дневник заново.'})
+ }
+ },{rootMargin:'350px'})
+ document.querySelectorAll('img[data-private]').forEach(img=>{img.style.minHeight='1px';observer.observe(img)})
+ await connect.onclick()
+ if(!$('state').textContent.includes('Синхронизировано'))$('cloud').open=true
+ }catch(err){
+ msg.textContent=err.name==='Error'?err.message:'Не удалось подключиться к GitHub. Проверь интернет и повтори вход.'
+ }finally{button.disabled=false}
+}
+})()
+</script></body></html>
