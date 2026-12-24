@@ -77,7 +77,7 @@ async function openJournal(session){
  msg.textContent='Открываю дневник…'
  const bytes=await (await request('/contents/index.html?ref=main',key)).arrayBuffer()
  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')
- if(hash!=='3c50e16cf1244ae14651bd0b83477cd5343fb46ef9b5f90a44db902a10db1f11'&&hash!=='f2aa20f63a9de59c56804095857b81ffd1e45068f98aa1be66c8c0dd204a88ad'&&hash!=='4ebe2119322ebcd3605220cec3377b762792ba9a305e96c17adb18fdc0a59f15'&&hash!=='353596487cc3412d422577ef25bd2883f6d979da6473ee509c0ccbcb9b086af6')throw Error('Версия дневника изменилась. Обнови страницу входа.')
+ if(hash!=='a73d7d2d174f6ed6007ff4e6bc49de9e6f7caf8ede3befaec62f726244cd65aa'&&hash!=='3c50e16cf1244ae14651bd0b83477cd5343fb46ef9b5f90a44db902a10db1f11'&&hash!=='f2aa20f63a9de59c56804095857b81ffd1e45068f98aa1be66c8c0dd204a88ad'&&hash!=='4ebe2119322ebcd3605220cec3377b762792ba9a305e96c17adb18fdc0a59f15'&&hash!=='353596487cc3412d422577ef25bd2883f6d979da6473ee509c0ccbcb9b086af6')throw Error('Версия дневника изменилась. Обнови страницу входа.')
  let page=new TextDecoder().decode(bytes).replace(/src="(assets\/[a-z0-9.-]+)"/gi,'data-private="$1"')
  input.value=password.value=''
  document.open();document.write(page);document.close()
