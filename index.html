@@ -75,9 +75,26 @@ async function openJournal(session){
  const meta=await (await request('',key)).json()
  if(meta.id!==1509769803||meta.private!==true)throw Error('Закрытый репозиторий не найден.')
  msg.textContent='Открываю дневник…'
- const bytes=await (await request('/contents/index.html?ref=main',key)).arrayBuffer()
- const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')
- if(hash!=='dff76505b31a1ffecab72a3fadf9a75aa5fdf162fe6457869eddd1a8cf074875'&&hash!=='9b68833c9a19cb09fb1319c1af40877c1fbe875b973fafb5c67e354101226ff8'&&hash!=='a73d7d2d174f6ed6007ff4e6bc49de9e6f7caf8ede3befaec62f726244cd65aa'&&hash!=='3c50e16cf1244ae14651bd0b83477cd5343fb46ef9b5f90a44db902a10db1f11'&&hash!=='f2aa20f63a9de59c56804095857b81ffd1e45068f98aa1be66c8c0dd204a88ad'&&hash!=='4ebe2119322ebcd3605220cec3377b762792ba9a305e96c17adb18fdc0a59f15'&&hash!=='353596487cc3412d422577ef25bd2883f6d979da6473ee509c0ccbcb9b086af6')throw Error('Версия дневника изменилась. Обнови страницу входа.')
+ const digest=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),b=>b.toString(16).padStart(2,'0')).join('')
+ const getBuild=async ref=>(await request('/contents/index.html?ref='+ref,key)).arrayBuffer()
+ let bytes=await getBuild('main')
+ const hash=await digest(bytes)
+ const url=new URL(location.href)
+ if(hash!=='dff76505b31a1ffecab72a3fadf9a75aa5fdf162fe6457869eddd1a8cf074875'&&hash!=='9b68833c9a19cb09fb1319c1af40877c1fbe875b973fafb5c67e354101226ff8'&&hash!=='a73d7d2d174f6ed6007ff4e6bc49de9e6f7caf8ede3befaec62f726244cd65aa'&&hash!=='3c50e16cf1244ae14651bd0b83477cd5343fb46ef9b5f90a44db902a10db1f11'&&hash!=='f2aa20f63a9de59c56804095857b81ffd1e45068f98aa1be66c8c0dd204a88ad'&&hash!=='4ebe2119322ebcd3605220cec3377b762792ba9a305e96c17adb18fdc0a59f15'&&hash!=='353596487cc3412d422577ef25bd2883f6d979da6473ee509c0ccbcb9b086af6'){
+   if(url.searchParams.get('refresh')!==hash.slice(0,16)){
+     msg.textContent='Обновляю страницу входа…'
+     url.searchParams.set('refresh',hash.slice(0,16))
+     location.replace(url.href)
+     return
+   }
+   msg.textContent='Загружаю последнюю проверенную версию…'
+   bytes=await getBuild('72d71a8d5f160d47170147857994eafca63cc3ac')
+   if(await digest(bytes)!=='dff76505b31a1ffecab72a3fadf9a75aa5fdf162fe6457869eddd1a8cf074875')throw Error('Проверка версии не прошла. Вход остановлен. Повтори попытку позже.')
+ }
+ if(url.searchParams.has('refresh')){
+   url.searchParams.delete('refresh')
+   try{history.replaceState(null,'',url.href)}catch{}
+ }
  let page=new TextDecoder().decode(bytes).replace(/src="(assets\/[a-z0-9.-]+)"/gi,'data-private="$1"')
  input.value=password.value=''
  document.open();document.write(page);document.close()
